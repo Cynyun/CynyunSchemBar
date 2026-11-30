@@ -2,6 +2,7 @@ package code;
 
 import arc.files.Fi;
 import arc.graphics.Color;
+import arc.struct.ObjectMap;
 import arc.struct.Seq;
 import arc.math.Mathf;
 import arc.util.Log;
@@ -20,7 +21,8 @@ import mindustry.Vars;
  */
 public final class BarConfig{
 
-    public static final int VERSION = 1;
+    /** v2 起 settings 里多了 tuning 节点（运行时改的尺寸数值）；老文件读不到就是全默认。 */
+    public static final int VERSION = 2;
     public static final String FOLDER = "cynyun-schembar", FILE = "config.json";
 
     /** 测试页的真数据（设置窗要显示，顺带验证持久化链路）。 */
@@ -114,6 +116,9 @@ public final class BarConfig{
                     readColor(c, "text", BarTheme.text);
                     readColor(c, "panel", BarTheme.panel);
                 }
+
+                // 运行时改的尺寸数值（只有与默认不同的项），必须在窗口构造之前读进来
+                readTuning(s.get("tuning"));
 
                 Jval w = s.get("windows");
                 if(w != null){
@@ -232,6 +237,27 @@ public final class BarConfig{
         st.uy = Mathf.clamp(obj.getFloat("uy", st.uy), 0f, 1f);
     }
 
+    /**
+     * 读运行时改的尺寸数值。只认 {@link BarMetricSpec} 里注册过的键：
+     * 手改文件写错的、以后删掉的项一律忽略，越界值由 {@link BarTuning#set} 夹回范围。
+     * v1 配置没有这个节点，读出来就是全默认（天然向后兼容）。
+     */
+    private static void readTuning(Jval obj){
+        BarTuning.clearAll();
+        if(obj == null) return;
+        readTuningGroup(obj.get("desktop"), false);
+        readTuningGroup(obj.get("mobile"), true);
+    }
+
+    private static void readTuningGroup(Jval obj, boolean mobile){
+        if(obj == null) return;
+        for(BarMetricSpec spec : BarMetricSpec.all){
+            float v = obj.getFloat(spec.key, Float.NaN);
+            if(Float.isNaN(v)) continue;
+            BarTuning.set(mobile, spec.key, v);
+        }
+    }
+
     // ------------------------------------------------------------------ 写
 
     /** 只在设置窗关闭、拖动结束、恢复默认、测试数据变化时调用，不每帧写盘。 */
@@ -250,6 +276,7 @@ public final class BarConfig{
             c.put("text", hex(BarTheme.text));
             c.put("panel", hex(BarTheme.panel));
             s.put("colors", c);
+            s.put("tuning", writeTuning());
 
             Jval w = Jval.newObject();
             Jval main = writeWindow(mainWindow);
@@ -336,6 +363,25 @@ public final class BarConfig{
         return o;
     }
 
+    /**
+     * 写 tuning 节点：桌面与手机两张表都写（可能是空对象 = 没有任何覆盖）。
+     * 空对象而不是省略节点，读的时候不用区分“没有覆盖”和“老版本文件”，少一个分支。
+     */
+    private static Jval writeTuning(){
+        Jval o = Jval.newObject();
+        o.put("desktop", writeTuningGroup(false));
+        o.put("mobile", writeTuningGroup(true));
+        return o;
+    }
+
+    private static Jval writeTuningGroup(boolean mobile){
+        Jval o = Jval.newObject();
+        for(ObjectMap.Entry<String, Float> e : BarTuning.table(mobile)){
+            o.put(e.key, (double)e.value);
+        }
+        return o;
+    }
+
     /** 固定 6 位小写，Color.valueOf 只认 6 或 8 位 hex，不要输出 "0.8" 这种浮点数。 */
     private static String hex(Color color){
         return String.format("%02x%02x%02x",
@@ -355,13 +401,15 @@ public final class BarConfig{
     // ------------------------------------------------------------------ 默认
 
     /**
-     * 恢复出厂：颜色、测试数据、窗口位置与选择窗尺寸全部清空。
+     * 恢复出厂：颜色、布局数值（tuning）、测试数据、窗口位置与选择窗尺寸全部清空。
      *
      * 刻意不动 categories / 蓝图绑定：设置窗里的“恢复默认”是给外观用的，
      * 用户辛苦排好的栏目不该被一个配色按钮清掉。要清布局只能删 config.json。
      */
     public static void defaults(){
         BarTheme.resetDefaults();
+        // 布局数值也属于“外观”：不清掉的话，点了恢复默认主面板还是旧留白
+        BarTuning.clearAll();
         clicks = 0;
         selected = -1;
         resetWindow(mainWindow);

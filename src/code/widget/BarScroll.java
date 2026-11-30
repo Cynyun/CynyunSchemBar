@@ -8,6 +8,7 @@ import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
 import arc.scene.ui.ScrollPane;
+import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Table;
 import mindustry.ui.Styles;
 
@@ -63,6 +64,26 @@ public class BarScroll extends ScrollPane{
         if(horizontal) table.add(content).grow().padBottom(barWidth());
         else table.add(content).grow().padRight(barWidth());
         return table;
+    }
+
+    /**
+     * 滚动条宽度变了（设置窗「布局」页）：重设内容区为滚动条预留的那条空间。
+     *
+     * 预留值是构造时写进包装层 Cell 的（见 reserve），之后再改 BarMetrics 不会自动生效。
+     * 面板里的栏目行与序列区两个滚动容器是长期复用的（重建内容表时不重建它们），
+     * 所以必须显式刷一次，否则改了条宽要等下一次重启才看得到。
+     */
+    public void refreshReserve(){
+        Element widget = getWidget();
+        if(!(widget instanceof Table)) return;
+
+        Table wrapper = (Table)widget;
+        if(wrapper.getCells().isEmpty()) return;
+
+        Cell cell = wrapper.getCells().first();
+        if(horizontal) cell.padBottom(barWidth());
+        else cell.padRight(barWidth());
+        wrapper.invalidate();
     }
 
     /**

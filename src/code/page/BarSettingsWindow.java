@@ -5,20 +5,47 @@ import arc.graphics.Color;
 import arc.math.Mathf;
 import arc.scene.ui.Label;
 import arc.scene.ui.layout.Table;
+import arc.struct.Seq;
 
 /**
- * 设置浮窗：只放外观，风格与主面板一致（半透明 + 线框）。
+ * 设置浮窗：风格与主面板一致（半透明 + 线框），分「外观 / 布局」两页。
  *
- * 测试阶段只留真正生效的项：没有实现的开关/滑条不放上来，免得点了没反应。
+ * 外观：5 个颜色 + 面板不透明度。颜色改动即时生效（取色器直接改 BarTheme 的 Color 实例）。
+ * 布局：留白与滚动条宽度（见 {@link BarMetricSpec}）。拖滑条即时重排主面板，松手才写盘。
  *
- * 颜色改动即时生效（取色器直接改 BarTheme 的 Color 实例），点“关闭”时才整体写盘；
- * 拖动窗口结束也会写盘，所以关掉游戏再进来位置不会丢。
+ * 只放真正生效的项：没有实现的开关/滑条不放上来，免得点了没反应。加一项可调数值的代价 =
+ * 在 BarMetricSpec 里加一行 + 把 BarMetrics 对应的 getter 改成 tn(...)，本文件不用动。
+ *
+ * 本窗自己不跟着实时重建（行高也来自 BarMetrics，每拖一帧重建的话滑条会在指针下跳），
+ * 新尺寸在下次打开时取到；切页时按内容重算高度。
  */
 public class BarSettingsWindow extends BarWindow{
+
+    private static final int PAGE_APPEARANCE = 0, PAGE_LAYOUT = 1;
+
+    /** 「布局」页的一行：滑条 + 数值，sync() 要按 spec 回填。 */
+    private static class TuneRow{
+        final BarMetricSpec spec;
+        final BarSlider slider;
+        final Label value;
+
+        TuneRow(BarMetricSpec spec, BarSlider slider, Label value){
+            this.spec = spec;
+            this.slider = slider;
+            this.value = value;
+        }
+    }
 
     private BarSlider opacitySlider;
     private Label opacityValue;
     private BarButton resetBtn;
+
+    private BarButton appearanceBtn, layoutBtn;
+    /** 当前页的行容器：切页整块重建，和主面板 rebuild() 同一套路。 */
+    private final Table pageBody = new Table();
+    private int page = PAGE_APPEARANCE;
+    /** 当前页的布局滑条；切页时清空，外观页时为空。 */
+    private final Seq<TuneRow> tuneRows = new Seq<>();
 
     /** “恢复默认”的二次确认窗口，3 秒不用就自动复原。 */
     private boolean resetArmed;
@@ -39,28 +66,19 @@ public class BarSettingsWindow extends BarWindow{
         add(new BarDivider()).growX().height(BarMetrics.hairline())
             .padTop(BarMetrics.settingsSepTop()).padBottom(BarMetrics.settingsSepBottom()).row();
 
-        // ---------------------------------------------------------------- 外观
-        add(BarTheme.accentText("· 外观")).growX().left().height(BarMetrics.settingsGroupH()).row();
+        // ---------------------------------------------------------------- 页签
+        Table tabs = new Table();
+        tabs.defaults().growX().height(BarMetrics.settingsTabH()).pad(BarMetrics.sp2());
+        appearanceBtn = new BarButton("外观").borderless(true).stateful(true)
+            .onClick(() -> showPage(PAGE_APPEARANCE));
+        layoutBtn = new BarButton("布局").borderless(true).stateful(true)
+            .onClick(() -> showPage(PAGE_LAYOUT));
+        tabs.add(appearanceBtn);
+        tabs.add(layoutBtn);
+        add(tabs).growX().row();
 
-        colorRow("强调色", BarTheme.accent);
-        colorRow("次要文字", BarTheme.dim);
-        colorRow("线框", BarTheme.line);
-        colorRow("主文字", BarTheme.text);
-        colorRow("面板底色", BarTheme.panel);
-
-        Table op = new Table();
-        op.add(BarTheme.dimText("不透明度")).width(BarMetrics.settingsNameW()).left();
-        opacitySlider = new BarSlider(30f, 100f, Mathf.round(BarTheme.panelOpacity * 100f));
-        opacityValue = BarTheme.text(Mathf.round(BarTheme.panelOpacity * 100f) + "%");
-        opacityValue.touchable = arc.scene.event.Touchable.disabled;
-        opacitySlider.changed = () -> {
-            BarTheme.panelOpacity = opacitySlider.value() / 100f;
-            opacityValue.setText(Mathf.round(opacitySlider.value()) + "%");
-        };
-        op.add(opacitySlider).growX().height(BarMetrics.settingsSliderH())
-            .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp6());
-        op.add(opacityValue).width(BarMetrics.settingsValueW()).right();
-        add(op).growX().height(BarMetrics.settingsRowH()).row();
+        pageBody.top();
+        add(pageBody).grow().row();
 
         // ---------------------------------------------------------------- 底部按钮
         Table btns = new Table();
@@ -71,8 +89,7 @@ public class BarSettingsWindow extends BarWindow{
         add(btns).growX().padTop(BarMetrics.settingsBtnRowPad()).row();
 
         // 高度取表格自己的 pref：手写常量去猜会因为每行 pad 累加而差几像素，底部按钮被挤出去
-        setSize(BarMetrics.settingsW(), getPrefHeight());
-
+        showPage(PAGE_APPEARANCE);
         sync();
     }
 
@@ -94,6 +111,66 @@ public class BarSettingsWindow extends BarWindow{
         return true;
     }
 
+    // ------------------------------------------------------------------ 分页
+
+    /** 切页：重建行 → 按内容重算窗口高度。 */
+    private void showPage(int p){
+        page = p;
+        appearanceBtn.setChecked(p == PAGE_APPEARANCE);
+        layoutBtn.setChecked(p == PAGE_LAYOUT);
+
+        pageBody.clearChildren();
+        tuneRows.clear();
+
+        if(p == PAGE_APPEARANCE) buildAppearance();
+        else buildLayout();
+
+        resizeToFit();
+    }
+
+    /** 高度跟着当页内容走：顶边保持不动，超出屏幕就往上收。 */
+    private void resizeToFit(){
+        float oldH = height;
+        // 清掉整块行之后 Table 的 pref 不会自动失效，不先 invalidate 会拿到上一页的高度
+        pageBody.invalidate();
+        invalidate();
+        setSize(BarMetrics.settingsW(), getPrefHeight());
+        y = Mathf.clamp(y + oldH - height, 0f, Math.max(0f, Core.graphics.getHeight() - height));
+        invalidate();
+
+        // 还没挂进场景（构造阶段）就不记位置：否则会把 present 置真，首次打开不回屏幕正中
+        if(parent != null) captureAnchor(false);
+    }
+
+    // ------------------------------------------------------------------ 外观页
+
+    private void buildAppearance(){
+        pageBody.add(BarTheme.accentText("· 外观")).growX().left()
+            .height(BarMetrics.settingsGroupH()).row();
+
+        colorRow("强调色", BarTheme.accent);
+        colorRow("次要文字", BarTheme.dim);
+        colorRow("线框", BarTheme.line);
+        colorRow("主文字", BarTheme.text);
+        colorRow("面板底色", BarTheme.panel);
+
+        Table op = new Table();
+        op.add(BarTheme.dimText("不透明度")).width(BarMetrics.settingsNameW()).left();
+        opacitySlider = new BarSlider(30f, 100f, Mathf.round(BarTheme.panelOpacity * 100f));
+        opacityValue = BarTheme.text(Mathf.round(BarTheme.panelOpacity * 100f) + "%");
+        opacityValue.touchable = arc.scene.event.Touchable.disabled;
+        opacitySlider.changed = () -> {
+            BarTheme.panelOpacity = opacitySlider.value() / 100f;
+            opacityValue.setText(Mathf.round(opacitySlider.value()) + "%");
+        };
+        // 和布局页一致：拖动时只改内存，松手才写盘
+        opacitySlider.released = () -> BarConfig.save();
+        op.add(opacitySlider).growX().height(BarMetrics.settingsSliderH())
+            .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp6());
+        op.add(opacityValue).width(BarMetrics.settingsValueW()).right();
+        pageBody.add(op).growX().height(BarMetrics.settingsRowH()).row();
+    }
+
     /** 一行颜色字段：左侧固定宽度的名字，右侧可点击的色块 + hex。 */
     private void colorRow(String title, Color color){
         BarColorField field = new BarColorField(title, color);
@@ -102,8 +179,62 @@ public class BarSettingsWindow extends BarWindow{
         Table row = new Table();
         row.add(BarTheme.dimText(title)).width(BarMetrics.settingsNameW()).left();
         row.add(field).growX().height(BarMetrics.settingsRowH()).padLeft(BarMetrics.sp2());
-        add(row).growX().height(BarMetrics.settingsRowH()).row();
+        pageBody.add(row).growX().height(BarMetrics.settingsRowH()).row();
     }
+
+    // ------------------------------------------------------------------ 布局页
+
+    /** 按 BarMetricSpec 的分组顺序生成：换组时插一行分组标题，加项不用改这里。 */
+    private void buildLayout(){
+        String group = null;
+        for(BarMetricSpec spec : BarMetricSpec.all){
+            if(!spec.group.equals(group)){
+                group = spec.group;
+                pageBody.add(BarTheme.accentText("· " + group)).growX().left()
+                    .height(BarMetrics.settingsGroupH()).padTop(BarMetrics.sp4()).row();
+            }
+            tuneRow(spec);
+        }
+
+        pageBody.add(BarTheme.dimText("拖动即时生效，松手保存")).growX().left()
+            .padTop(BarMetrics.sp4()).row();
+    }
+
+    private void tuneRow(BarMetricSpec spec){
+        float v = spec.effective();
+
+        Table row = new Table();
+        row.add(BarTheme.dimText(spec.name)).width(BarMetrics.settingsNameW()).left();
+
+        BarSlider slider = new BarSlider(spec.min, spec.max, v);
+        slider.step = spec.step;
+
+        Label value = BarTheme.text(fmt(spec, v));
+        value.touchable = arc.scene.event.Touchable.disabled;
+
+        slider.changed = () -> {
+            BarTuning.set(spec.key, slider.value());
+            value.setText(fmt(spec, slider.value()));
+            // 拖动中只应用（主面板立刻重排），不写盘
+            Start.applyMetrics(false);
+        };
+        // 松手才写盘：拖动过程中每像素 save() 会把磁盘打成筛子
+        slider.released = () -> Start.applyMetrics(true);
+
+        row.add(slider).growX().height(BarMetrics.settingsSliderH())
+            .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp6());
+        row.add(value).width(BarMetrics.settingsValueW()).right();
+
+        pageBody.add(row).growX().height(BarMetrics.settingsRowH()).row();
+        tuneRows.add(new TuneRow(spec, slider, value));
+    }
+
+    /** 数值显示：整数档位不带小数点，以后加小数档位也不至于显示成一长串。 */
+    private static String fmt(BarMetricSpec spec, float v){
+        return spec.step >= 1f ? Integer.toString(Math.round(v)) : String.format(java.util.Locale.ROOT, "%.1f", v);
+    }
+
+    // ------------------------------------------------------------------ 同步 / 复位
 
     @Override
     public void act(float delta){
@@ -116,13 +247,21 @@ public class BarSettingsWindow extends BarWindow{
                 resetBtn.text("恢复默认");
             }
         }
-
     }
 
     /** 把配置回填到控件上（打开设置窗、恢复默认后调用）。 */
     public void sync(){
-        opacitySlider.setValueSilent(Mathf.round(BarTheme.panelOpacity * 100f));
-        opacityValue.setText(Mathf.round(BarTheme.panelOpacity * 100f) + "%");
+        if(opacitySlider != null){
+            opacitySlider.setValueSilent(Mathf.round(BarTheme.panelOpacity * 100f));
+            opacityValue.setText(Mathf.round(BarTheme.panelOpacity * 100f) + "%");
+        }
+
+        // 当前页是外观页时这个表是空的，不用管
+        for(TuneRow row : tuneRows){
+            float v = row.spec.effective();
+            row.slider.setValueSilent(v);
+            row.value.setText(fmt(row.spec, v));
+        }
 
         resetArmed = false;
         resetTimer = 0f;
@@ -140,7 +279,11 @@ public class BarSettingsWindow extends BarWindow{
 
         resetArmed = false;
         BarConfig.defaults();
+        // tuning 也被清空了，主面板必须按默认值重建一次，否则看上去按钮没反应
+        Start.applyMetrics(false);
         BarConfig.save();
+        // 整页重建：颜色块与滑条都已经被 resetDefaults() 改掉了，只 sync() 刷不到颜色字段
+        showPage(page);
         sync();
         Start.resetWindows();
     }

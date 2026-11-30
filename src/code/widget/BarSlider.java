@@ -23,6 +23,8 @@ public class BarSlider extends Element implements BarControl{
     public float step = 1f;
     /** 值变化回调（拖动过程中每帧都可能触发，实时应用就靠它）。 */
     public Runnable changed;
+    /** 松手回调：changed 每帧都来，写盘这类“一次性”的事放这里。 */
+    public Runnable released;
 
     private float value;
 
@@ -44,6 +46,11 @@ public class BarSlider extends Element implements BarControl{
             @Override
             public void touchDragged(InputEvent event, float x, float y, int pointer){
                 setFromX(x);
+            }
+
+            @Override
+            public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
+                if(released != null) released.run();
             }
         });
     }

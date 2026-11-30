@@ -33,6 +33,18 @@ public final class BarMetrics{
         return BarTheme.d(desktop, mobile);
     }
 
+    /**
+     * 运行时可调项：用户在设置窗「布局」页给了覆盖值就用它，否则回落到双设备默认值。
+     *
+     * 默认值仍然只写在这里（成对的两个参数），覆盖值存在 {@link BarTuning} 里（也是逻辑像素）。
+     * 这是本文件唯一需要为「可调」付出的代价：把要暴露的 getter 内部从 d() 换成 tn()，
+     * 调用点（BarPanel / BarScroll / BarSettingsWindow）一行都不用改。
+     */
+    public static float tn(String key, float desktop, float mobile){
+        float v = BarTuning.get(key);
+        return Float.isNaN(v) ? d(desktop, mobile) : u(v);
+    }
+
     private static float lineHeight = -1f;
 
     /** 一行文字真正占的高度（屏幕像素；字体在加载时已被 Scl 放大）。 */
@@ -154,14 +166,36 @@ public final class BarMetrics{
         return d(46f, 44f);
     }
 
-    /** 内容表左右内边距。 */
-    public static float panelPadX(){
-        return d(8f, 6f);
+    /**
+     * 内容表四边内边距（设置窗「布局」页可调，键 panel.pad*）。
+     *
+     * 拆成四个而不是左右/上下各一个：用户要的就是“上下左右各留多少”。
+     * 默认值与原 panelPadX/Y 完全一致（上下 8/2，左右 8/6），所以不调的时候样子不变。
+     */
+    public static float panelPadTop(){
+        return tn("panel.padTop", 8f, 2f);
     }
 
-    /** 内容表上下内边距：手机压到 2，否则默认高只有屏高 30% 时上下各空一截。 */
+    public static float panelPadBottom(){
+        return tn("panel.padBottom", 8f, 2f);
+    }
+
+    public static float panelPadLeft(){
+        return tn("panel.padLeft", 8f, 6f);
+    }
+
+    public static float panelPadRight(){
+        return tn("panel.padRight", 8f, 6f);
+    }
+
+    /** 左右内边距的保守估计（取大的那侧）：只给默认宽度估算用，不再控制单侧。 */
+    public static float panelPadX(){
+        return Math.max(panelPadLeft(), panelPadRight());
+    }
+
+    /** 上下内边距的保守估计（取大的那侧）。 */
     public static float panelPadY(){
-        return d(8f, 2f);
+        return Math.max(panelPadTop(), panelPadBottom());
     }
 
     /** 内容表的默认 cell 间距。 */
@@ -372,6 +406,11 @@ public final class BarMetrics{
     /** 标题行下面的分组标题行高。 */
     public static float settingsGroupH(){
         return u(15f);
+    }
+
+    /** 「外观 / 布局」页签按钮行高。 */
+    public static float settingsTabH(){
+        return row(d(20f, 20f));
     }
 
     /** 颜色行里名称列宽。 */
@@ -881,15 +920,17 @@ public final class BarMetrics{
 
     /** 滚动条：宽度、滑块厚度、距边、最小可点尺寸、最短滑块。 */
     public static float scrollBarW(){
-        return u(6f);
+        return tn("scroll.barW", 6f, 6f);
     }
 
     public static float scrollThumbW(){
-        return u(2f);
+        return tn("scroll.thumbW", 2f, 2f);
     }
 
     public static float scrollInset(){
-        return u(3f);
+        // 轨道画在 width - inset 处（BarScroll.draw）：inset 比“条宽 - 半个滑块”还大时，
+        // 轨道和滑块会跑到内容里压住文字。用户把条宽调到 2 时这里自动收到 1。
+        return Math.min(u(3f), Math.max(0f, scrollBarW() - scrollThumbW() / 2f));
     }
 
     public static float scrollMinSize(){

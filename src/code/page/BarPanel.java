@@ -54,6 +54,8 @@ public class BarPanel extends BarWindow implements BarPickerHost{
     private final Table tabs = new Table(), columns = new Table(), body = new Table(), tabRow = new Table();
     private final BarScroll tabScroll, columnScroll;
     private final BarButton editBtn;
+    /** 标题行：它是“面板最窄能多窄”的依据，改布局数值后要按它的 pref 重算最小尺寸。 */
+    private final Table head;
 
     private boolean editing;
 
@@ -83,15 +85,16 @@ public class BarPanel extends BarWindow implements BarPickerHost{
 
         // ------------------------------------------------------------ 展开态
         content = new Table();
-        // 上下内边距单独压：手机默认高只有屏高 30%，每省 2 逻辑像素就多一行蓝图的空间
-        content.margin(BarMetrics.panelPadY(), BarMetrics.panelPadX(),
-            BarMetrics.panelPadY(), BarMetrics.panelPadX());
+        // 四边分别取：上下、左右各自可调（设置窗「布局」页）。手机默认高只有屏高 30%，
+        // 上下压到 2 才多一行蓝图的空间，所以默认上下比左右小得多。
+        content.margin(BarMetrics.panelPadTop(), BarMetrics.panelPadLeft(),
+            BarMetrics.panelPadBottom(), BarMetrics.panelPadRight());
         content.defaults().pad(BarMetrics.panelCellPad());
         content.top();
 
         // 标题行：编辑开关 + 设置 + 收起，后两个是一次性入口。
         // 标题给 ellipsis：窗口被拖到最小时文字自己截断，而不是把按钮挤出去。
-        Table head = new Table();
+        head = new Table();
         BarTheme.BarLabel title = BarTheme.accentText(TITLE);
         title.setEllipsis(true);
         head.add(title).growX().left().minWidth(0f);
@@ -134,10 +137,8 @@ public class BarPanel extends BarWindow implements BarPickerHost{
         rebuild();
 
         // 最小值 = 标题行真实宽度（TITLE + 三个按钮），高度取它的一半
-        float minW = head.getPrefWidth() + BarMetrics.panelMinWPad();
-        float minH = Math.max(BarMetrics.panelMinHFloor(), minW * BarMetrics.panelMinHRatio());
-        enableResize(minW, minH);
-        setSize(Math.max(width, minW), Math.max(height, minH));
+        enableResize(minPanelW(), minPanelH());
+        setSize(Math.max(width, minPanelW()), Math.max(height, minPanelH()));
 
         applyLayout();
     }
@@ -200,6 +201,69 @@ public class BarPanel extends BarWindow implements BarPickerHost{
             BarConfig.mainHeight = lh;
         }
         // 写盘统一由 BarWindow 的 captureAnchor(true) 做，这里只填字段（顺序见 resized()）
+    }
+
+    // ------------------------------------------------------------------ 可调数值
+
+    /** 面板最小宽 = 标题行 pref + 余量（比标题窄的话三个按钮会被挤掉）。 */
+    private float minPanelW(){
+        return head.getPrefWidth() + BarMetrics.panelMinWPad();
+    }
+
+    private float minPanelH(){
+        float w = minPanelW();
+        return Math.max(BarMetrics.panelMinHFloor(), w * BarMetrics.panelMinHRatio());
+    }
+
+    /**
+     * 设置窗改了留白 / 滚动条宽度之后调用：重设边距与间距 → 重建 → 重算最小尺寸 → 夹回可见区。
+     *
+     * 必须重建而不是 invalidate()：Table 的 margin/pad 是构造时把数值拷进 Cell 的，
+     * 之后不会再读 getter；滚动条预留宽度也是构造时写进包装层的。只 invalidate 什么都看不到。
+     */
+    public void onMetricsChanged(){
+        content.margin(BarMetrics.panelPadTop(), BarMetrics.panelPadLeft(),
+            BarMetrics.panelPadBottom(), BarMetrics.panelPadRight());
+        content.defaults().pad(BarMetrics.panelCellPad());
+        columns.defaults().padRight(BarMetrics.panelColGap());
+        tabs.defaults().padRight(BarMetrics.panelTabGap());
+        collapsed.margin(BarMetrics.panelCollapsedPadY(), BarMetrics.panelCollapsedPadX(),
+            BarMetrics.panelCollapsedPadY(), BarMetrics.panelCollapsedPadX());
+
+        // 收起态：内容表没挂上去，重建没有意义；只把展开后要还原的尺寸抬到新下限
+        if(shrunk){
+            prevW = Math.max(prevW, minPanelW());
+            prevH = Math.max(prevH, minPanelH());
+            return;
+        }
+
+        rebuild();
+
+        // 这两个滚动容器是长期复用的（rebuild 只重建里面的内容表），预留宽度要显式刷一次
+        tabScroll.refreshReserve();
+        columnScroll.refreshReserve();
+
+        clampToMin();
+    }
+
+    /** 最小尺寸变了：更新缩放下限并把当前窗口夹进去（否则能被拖到比按钮还小）。 */
+    private void clampToMin(){
+        float minW = minPanelW(), minH = minPanelH();
+        setMinSize(minW, minH);
+
+        float maxW = Math.max(minW, Core.graphics.getWidth() - BarMetrics.panelLayoutInset());
+        float maxH = Math.max(minH, heightLimit());
+        float nw = Mathf.clamp(width, minW, maxW), nh = Mathf.clamp(height, minH, maxH);
+
+        if(nw != width || nh != height){
+            float oldH = height;
+            setSize(nw, nh);
+            // 顶边保持不动：高度变小时 y 要补上差值，否则看起来是“往下缩”
+            y = Math.max(0f, y + oldH - height);
+        }
+
+        invalidate();
+        applyLayout();
     }
 
     // ------------------------------------------------------------------ 重建
@@ -699,7 +763,8 @@ public class BarPanel extends BarWindow implements BarPickerHost{
             swapChild(content);
             setGripVisible(true);
 
-            setSize(prevW, prevH);
+            // 收起期间改过留白/滚动条的话，展开尺寸可能已低于新下限
+            setSize(Math.max(prevW, minPanelW()), Math.max(prevH, minPanelH()));
             placeClamped(prevX, prevY);
         }
     }

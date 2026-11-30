@@ -94,6 +94,21 @@ public class Start{
         }
     }
 
+    // ------------------------------------------------------------------ 可调数值
+
+    /**
+     * 设置窗里拖了布局数值（留白、滚动条宽）之后调用：立刻应用到主面板。
+     *
+     * @param persist true = 滑条松手，顺手写盘；拖动过程中传 false，不然每帧一次整文件写入。
+     *
+     * 设置窗自身不跟着重建：它自己的行高也来自 BarMetrics，每拖一帧都重建的话滑条会在指针下跳。
+     * 它下次打开时自然取到新尺寸。
+     */
+    public static void applyMetrics(boolean persist){
+        if(panel != null && panel.parent != null) panel.onMetricsChanged();
+        if(persist) BarConfig.save();
+    }
+
     // ------------------------------------------------------------------ 恢复默认
 
     /** 恢复默认要连窗口位置一起重置：位置存在 BarConfig 的 WindowState 里。 */

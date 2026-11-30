@@ -74,6 +74,18 @@ public abstract class BarWindow extends Table{
         if(grip != null && grip.parent == null) addChild(grip);
     }
 
+    /**
+     * 内容尺寸变了以后更新最小值（设置窗改布局数值时会用到）。
+     *
+     * 只改字段不够：缩放手柄自己也夹了一遍 minW/minH，不一起更新的话用户仍然能把窗口
+     * 拖到比内容还小——手柄和窗口对不上，表现为“拖到某一点就卡住不动了”。
+     */
+    protected void setMinSize(float w, float h){
+        minW = Math.max(1f, w);
+        minH = Math.max(1f, h);
+        if(grip != null) grip.setMin(minW, minH);
+    }
+
     /** 收起态不该有缩放手柄：窄条尺寸由文字决定。 */
     protected void setGripVisible(boolean visible){
         if(grip != null) grip.visible = visible;

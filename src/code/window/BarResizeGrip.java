@@ -32,7 +32,8 @@ public class BarResizeGrip extends Element{
     }
 
     private final Element target;
-    private final float minW, minH;
+    /** 下限可变：设置窗改了可调数值之后，窗口最小尺寸会跟着变（见 BarWindow.setMinSize）。 */
+    private float minW, minH;
     private final Handler handler;
     /** 换算后的实际边长：命中判定与绘制都用它，否则手机上 16px 的三角根本按不到。 */
     private final float gripSize;
@@ -96,6 +97,12 @@ public class BarResizeGrip extends Element{
                 if(pointer == -1) over = false;
             }
         });
+    }
+
+    /** 更新下限；正在拖的话下一次 move 就用新值夹取。 */
+    public void setMin(float minW, float minH){
+        this.minW = Math.max(1f, minW);
+        this.minH = Math.max(1f, minH);
     }
 
     /** 只认右下三角：到右下角的“横 + 纵”距离超过边长就交给窗口去拖。 */
