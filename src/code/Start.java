@@ -105,8 +105,19 @@ public class Start{
      * 它下次打开时自然取到新尺寸。
      */
     public static void applyMetrics(boolean persist){
+        // 取色器按“字段在场景里的坐标”定位，主面板重排后那个坐标就失效了；先关掉，用户再点一次字段
+        closePicker();
         if(panel != null && panel.parent != null) panel.onMetricsChanged();
         if(persist) BarConfig.save();
+    }
+
+    /** 设置窗「重置面板尺寸」：忘掉本设备存过的宽高，回到默认尺寸后写盘。 */
+    public static void resetPanelSize(){
+        if(panel != null){
+            panel.resetSizeToDefault();
+            if(panel.parent != null) panel.applyLayout();
+        }
+        BarConfig.save();
     }
 
     // ------------------------------------------------------------------ 恢复默认

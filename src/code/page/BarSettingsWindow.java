@@ -23,13 +23,13 @@ public class BarSettingsWindow extends BarWindow{
 
     private static final int PAGE_APPEARANCE = 0, PAGE_LAYOUT = 1;
 
-    /** 「布局」页的一行：滑条 + 数值，sync() 要按 spec 回填。 */
+    /** 「布局」页的一行：滑条 + 数值（点它精确输入）+ 复位。sync() 要按 spec 回填。 */
     private static class TuneRow{
         final BarMetricSpec spec;
         final BarSlider slider;
-        final Label value;
+        final BarButton value;
 
-        TuneRow(BarMetricSpec spec, BarSlider slider, Label value){
+        TuneRow(BarMetricSpec spec, BarSlider slider, BarButton value){
             this.spec = spec;
             this.slider = slider;
             this.value = value;
@@ -43,6 +43,11 @@ public class BarSettingsWindow extends BarWindow{
     private BarButton appearanceBtn, layoutBtn;
     /** 当前页的行容器：切页整块重建，和主面板 rebuild() 同一套路。 */
     private final Table pageBody = new Table();
+    /**
+     * 行容器外层再套一层纵向滚动：手机上「布局」页有 10 行，窗口高度被屏幕夹住后
+     * 下面几行和「关闭」按钮会跑到屏幕外，套上滚动才点得到。
+     */
+    private final BarScroll pageScroll = new BarScroll(pageBody, false);
     private int page = PAGE_APPEARANCE;
     /** 当前页的布局滑条；切页时清空，外观页时为空。 */
     private final Seq<TuneRow> tuneRows = new Seq<>();
@@ -78,7 +83,7 @@ public class BarSettingsWindow extends BarWindow{
         add(tabs).growX().row();
 
         pageBody.top();
-        add(pageBody).grow().row();
+        add(pageScroll).grow().row();
 
         // ---------------------------------------------------------------- 底部按钮
         Table btns = new Table();
@@ -125,6 +130,9 @@ public class BarSettingsWindow extends BarWindow{
         if(p == PAGE_APPEARANCE) buildAppearance();
         else buildLayout();
 
+        // 换页从顶部看起：上一页滚到一半的位置对新内容没有意义
+        pageScroll.setScrollYForce(0f);
+
         resizeToFit();
     }
 
@@ -134,7 +142,12 @@ public class BarSettingsWindow extends BarWindow{
         // 清掉整块行之后 Table 的 pref 不会自动失效，不先 invalidate 会拿到上一页的高度
         pageBody.invalidate();
         invalidate();
-        setSize(BarMetrics.settingsW(), getPrefHeight());
+
+        // 内容比屏幕高时不再把窗口撑出屏幕，交给 pageScroll 滚：否则底部按钮点不到
+        float maxH = Math.max(BarMetrics.settingsH(),
+            Core.graphics.getHeight() - 2f * BarMetrics.settingsMargin());
+        setSize(BarMetrics.settingsW(), Math.min(getPrefHeight(), maxH));
+
         y = Mathf.clamp(y + oldH - height, 0f, Math.max(0f, Core.graphics.getHeight() - height));
         invalidate();
 
@@ -196,8 +209,14 @@ public class BarSettingsWindow extends BarWindow{
             tuneRow(spec);
         }
 
-        pageBody.add(BarTheme.dimText("拖动即时生效，松手保存")).growX().left()
+        pageBody.add(BarTheme.dimText("拖动即时生效，松手保存；点数值可键盘精确输入")).growX().left()
             .padTop(BarMetrics.sp4()).row();
+
+        // 尺寸不是“一个数值”，是存进 BarConfig 的两个字段，所以单独一个按钮而不是滑条
+        Table foot = new Table();
+        foot.defaults().growX().height(BarMetrics.settingsBtnH()).pad(BarMetrics.sp2());
+        foot.add(new BarButton("重置面板尺寸").onClick(Start::resetPanelSize));
+        pageBody.add(foot).growX().padTop(BarMetrics.sp4()).row();
     }
 
     private void tuneRow(BarMetricSpec spec){
@@ -209,12 +228,17 @@ public class BarSettingsWindow extends BarWindow{
         BarSlider slider = new BarSlider(spec.min, spec.max, v);
         slider.step = spec.step;
 
-        Label value = BarTheme.text(fmt(spec, v));
-        value.touchable = arc.scene.event.Touchable.disabled;
+        // 数值做成按钮：滑条只有 0~40 的整数档，拖到“正好 12”很难，点一下用键盘敲更快
+        BarButton value = new BarButton(fmt(spec, v)).borderless(true).ellipsis(true)
+            .onClick(() -> promptValue(spec));
+
+        // 单项复位：写回默认值等价于“删掉这条覆盖”（BarTuning.set 自己判断）
+        BarButton reset = new BarButton("复位").borderless(true).ellipsis(true)
+            .onClick(() -> resetTune(spec));
 
         slider.changed = () -> {
             BarTuning.set(spec.key, slider.value());
-            value.setText(fmt(spec, slider.value()));
+            value.text(fmt(spec, slider.value()));
             // 拖动中只应用（主面板立刻重排），不写盘
             Start.applyMetrics(false);
         };
@@ -222,11 +246,42 @@ public class BarSettingsWindow extends BarWindow{
         slider.released = () -> Start.applyMetrics(true);
 
         row.add(slider).growX().height(BarMetrics.settingsSliderH())
-            .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp6());
-        row.add(value).width(BarMetrics.settingsValueW()).right();
+            .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp2());
+        row.add(value).size(BarMetrics.settingsValueW(), BarMetrics.settingsRowH());
+        row.add(reset).size(BarMetrics.settingsResetW(), BarMetrics.settingsRowH())
+            .padLeft(BarMetrics.sp2());
 
         pageBody.add(row).growX().height(BarMetrics.settingsRowH()).row();
         tuneRows.add(new TuneRow(spec, slider, value));
+    }
+
+    /** 点数值：弹输入框，输完夹到范围内并立即生效。 */
+    private void promptValue(BarMetricSpec spec){
+        new BarPrompt(spec.name, fmt(spec, spec.effective()), "范围 " + fmt(spec, spec.min) + " – " + fmt(spec, spec.max),
+            text -> {
+            float v;
+            try{
+                v = Float.parseFloat(text.trim());
+            }catch(NumberFormatException e){
+                // 手动删空或者敲了字母：当作用户放弃
+                return;
+            }
+            if(Float.isNaN(v)) return;
+
+            // 和滑条一样落在档位上，否则滑条显示 7.4 但肉眼分不出，下次一拖又变了
+            v = spec.min + Mathf.round((v - spec.min) / Math.max(1e-4f, spec.step)) * spec.step;
+
+            BarTuning.set(spec.key, v);
+            Start.applyMetrics(true);
+            sync();
+        });
+    }
+
+    /** 单项复位：这条覆盖会被删掉，页面立即回填成默认值。 */
+    private void resetTune(BarMetricSpec spec){
+        BarTuning.set(spec.key, spec.def());
+        Start.applyMetrics(true);
+        sync();
     }
 
     /** 数值显示：整数档位不带小数点，以后加小数档位也不至于显示成一长串。 */
@@ -260,7 +315,7 @@ public class BarSettingsWindow extends BarWindow{
         for(TuneRow row : tuneRows){
             float v = row.spec.effective();
             row.slider.setValueSilent(v);
-            row.value.setText(fmt(row.spec, v));
+            row.value.text(fmt(row.spec, v));
         }
 
         resetArmed = false;

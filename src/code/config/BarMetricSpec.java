@@ -16,6 +16,7 @@ import arc.struct.Seq;
 public final class BarMetricSpec{
 
     public static final String GROUP_PANEL = "面板留白";
+    public static final String GROUP_GAP = "面板间距";
     public static final String GROUP_SCROLL = "滚动条";
 
     /** 全部可调项，按分组顺序排列（设置窗靠 group 变化来插分组标题）。 */
@@ -28,9 +29,17 @@ public final class BarMetricSpec{
         add("panel.padLeft", "左留白", 8f, 6f, 0f, 40f, GROUP_PANEL);
         add("panel.padRight", "右留白", 8f, 6f, 0f, 40f, GROUP_PANEL);
 
-        // 滚动条：barW 是内容为它让出的宽度，thumbW 是滑块的粗细
+        // 面板内部间距：cellPad 是每行之间的默认垫，colGap 是相邻两列蓝图之间的缝
+        add("panel.cellPad", "内容间距", 2f, 1f, 0f, 10f, GROUP_GAP);
+        add("panel.colGap", "列间距", 2f, 2f, 0f, 16f, GROUP_GAP);
+
+        // 滚动条：barW 是内容为它让出的宽度，thumbW 是滑块的粗细，
+        // inset 是轨道离窗口边的距离，pad 是轨道两端留的空（不贴着首尾内容）
         add("scroll.barW", "滚动条宽度", 6f, 6f, 2f, 16f, GROUP_SCROLL);
         add("scroll.thumbW", "滑块粗细", 2f, 2f, 1f, 8f, GROUP_SCROLL);
+        // 上限受条宽约束：实际生效值 = min(这里, 条宽 - 粗细/2)，见 BarMetrics.scrollInset()
+        add("scroll.inset", "滚动条边距", 3f, 3f, 0f, 10f, GROUP_SCROLL);
+        add("scroll.pad", "滚动条端距", 4f, 3f, 0f, 12f, GROUP_SCROLL);
     }
 
     /** 配置里的键，也是 BarTuning 的表键。 */

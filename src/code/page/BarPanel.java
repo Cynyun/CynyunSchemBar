@@ -99,31 +99,23 @@ public class BarPanel extends BarWindow implements BarPickerHost{
         title.setEllipsis(true);
         head.add(title).growX().left().minWidth(0f);
         // 标题行高要同时容得下文字和图标按钮：手机上图标 24，行高留 2 就够，不再多垫
-        float headH = BarMetrics.panelTitleH();
         float btnH = BarMetrics.panelTitleBtnH();
         editBtn = new BarButton("编辑").borderless(true).stateful(true).onClick(this::toggleEditing);
         head.add(editBtn).size(BarMetrics.panelEditW(), btnH);
         head.add(new BarButton("⚙").borderless(true).onClick(Start::openSettings)).size(BarMetrics.icon(), btnH);
         head.add(new BarButton("−").borderless(true).onClick(() -> setCollapsed(true))).size(BarMetrics.icon(), btnH);
-        content.add(head).growX().height(headH).row();
-
-        content.add(new BarDivider()).growX().height(BarMetrics.hairline())
-            .padTop(BarMetrics.panelDividerTopA()).padBottom(BarMetrics.panelDividerBottomA()).row();
 
         // 栏目行：一排单选按钮横向滚 + 右端固定的“新建栏目”（编辑态才出现，不随滚动跑掉）
         tabs.left();
         tabs.defaults().padRight(BarMetrics.panelTabGap());
         tabScroll = new BarScroll(tabs, true);
-        content.add(tabRow).growX().height(BarMetrics.panelTabRowH()).row();
-
-        content.add(new BarDivider()).growX().height(BarMetrics.hairline())
-            .padTop(BarMetrics.panelDividerTopB()).padBottom(BarMetrics.panelDividerBottomB()).row();
 
         // 序列区：横向滚动，一列一个序列，列内自己竖直滚动
         columns.left().top();
         columns.defaults().padRight(BarMetrics.panelColGap());
         columnScroll = new BarScroll(columns, true);
-        content.add(body).grow().row();
+
+        layoutContent();
 
         // ------------------------------------------------------------ 收起态
         collapsed = new Table();
@@ -141,6 +133,31 @@ public class BarPanel extends BarWindow implements BarPickerHost{
         setSize(Math.max(width, minPanelW()), Math.max(height, minPanelH()));
 
         applyLayout();
+    }
+
+    /**
+     * 内容表的五行：标题 / 线 / 栏目行 / 线 / 序列区。
+     *
+     * 单独成方法是因为「布局」页改了内容间距（{@link BarMetrics#panelCellPad()}）之后必须整行重加：
+     * Table 的 pad 在 add 的那一刻就把数值拷进 Cell 里了，之后再读 getter 也影响不到已有行。
+     * 五行的容器（head / tabRow / body）都是常驻字段，clearChildren 只是把它们从 content 上摘下来，
+     * 里面的东西不会丢。
+     */
+    private void layoutContent(){
+        content.clearChildren();
+        content.defaults().pad(BarMetrics.panelCellPad());
+
+        content.add(head).growX().height(BarMetrics.panelTitleH()).row();
+
+        content.add(new BarDivider()).growX().height(BarMetrics.hairline())
+            .padTop(BarMetrics.panelDividerTopA()).padBottom(BarMetrics.panelDividerBottomA()).row();
+
+        content.add(tabRow).growX().height(BarMetrics.panelTabRowH()).row();
+
+        content.add(new BarDivider()).growX().height(BarMetrics.hairline())
+            .padTop(BarMetrics.panelDividerTopB()).padBottom(BarMetrics.panelDividerBottomB()).row();
+
+        content.add(body).grow().row();
     }
 
     @Override
@@ -224,11 +241,16 @@ public class BarPanel extends BarWindow implements BarPickerHost{
     public void onMetricsChanged(){
         content.margin(BarMetrics.panelPadTop(), BarMetrics.panelPadLeft(),
             BarMetrics.panelPadBottom(), BarMetrics.panelPadRight());
-        content.defaults().pad(BarMetrics.panelCellPad());
-        columns.defaults().padRight(BarMetrics.panelColGap());
-        tabs.defaults().padRight(BarMetrics.panelTabGap());
         collapsed.margin(BarMetrics.panelCollapsedPadY(), BarMetrics.panelCollapsedPadX(),
             BarMetrics.panelCollapsedPadY(), BarMetrics.panelCollapsedPadX());
+        columns.defaults().padRight(BarMetrics.panelColGap());
+        tabs.defaults().padRight(BarMetrics.panelTabGap());
+
+        // 内容间距同样是 add 时写进 Cell 的，整块重加；收起态也做一次，展开后才是新间距
+        layoutContent();
+
+        // 选择窗里也有滚动条和按旧尺寸算的落点：重排后位置就是错的，直接关掉让用户再点一次
+        closePicker();
 
         // 收起态：内容表没挂上去，重建没有意义；只把展开后要还原的尺寸抬到新下限
         if(shrunk){
@@ -264,6 +286,33 @@ public class BarPanel extends BarWindow implements BarPickerHost{
 
         invalidate();
         applyLayout();
+    }
+
+    /**
+     * 设置窗「重置面板尺寸」：忘掉本设备存过的宽高，回到默认值（位置不动）。
+     *
+     * 存 0 而不是把默认值写进去：以后默认公式改了，没手动拖过的用户会自动跟着变；
+     * BarConfig.save() 里只有 > 0 才写盘，所以 0 等于“没有记录”。
+     */
+    public void resetSizeToDefault(){
+        if(BarTheme.mobile){
+            BarConfig.mainWidthMobile = 0f;
+            BarConfig.mainHeightMobile = 0f;
+        }else{
+            BarConfig.mainWidth = 0f;
+            BarConfig.mainHeight = 0f;
+        }
+
+        if(shrunk){
+            // 收起态看不见尺寸，只改展开后要还原的那一份
+            prevW = defaultWidth();
+            prevH = defaultHeight();
+            return;
+        }
+
+        setSize(Math.max(defaultWidth(), minPanelW()), Math.max(defaultHeight(), minPanelH()));
+        // 默认宽高也可能比屏幕大（小窗口化、手机横屏），统一走一次夹取
+        clampToMin();
     }
 
     // ------------------------------------------------------------------ 重建

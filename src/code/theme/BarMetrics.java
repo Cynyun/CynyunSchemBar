@@ -133,7 +133,7 @@ public final class BarMetrics{
 
     /** 列间距：只留 2，宽度主要让给蓝图按钮本身。 */
     public static float panelColGap(){
-        return u(2f);
+        return tn("panel.colGap", 2f, 2f);
     }
 
     /** 蓝图按钮高（原来 24 太扁，文字几乎贴框）。 */
@@ -200,7 +200,7 @@ public final class BarMetrics{
 
     /** 内容表的默认 cell 间距。 */
     public static float panelCellPad(){
-        return d(2f, 1f);
+        return tn("panel.cellPad", 2f, 1f);
     }
 
     /** 第一条分隔线的上/下间距。 */
@@ -430,6 +430,11 @@ public final class BarMetrics{
 
     public static float settingsValueW(){
         return d(34f, 30f);
+    }
+
+    /** 布局页每行右端的「复位」小按钮宽：两字 + 一点余量，再窄就截成省略号了。 */
+    public static float settingsResetW(){
+        return d(40f, 36f);
     }
 
     /** 分隔线的上/下间距。 */
@@ -930,7 +935,8 @@ public final class BarMetrics{
     public static float scrollInset(){
         // 轨道画在 width - inset 处（BarScroll.draw）：inset 比“条宽 - 半个滑块”还大时，
         // 轨道和滑块会跑到内容里压住文字。用户把条宽调到 2 时这里自动收到 1。
-        return Math.min(u(3f), Math.max(0f, scrollBarW() - scrollThumbW() / 2f));
+        // inset 本身也是可调项（设置窗「布局」页），所以先取用户值再夹。
+        return Math.min(tn("scroll.inset", 3f, 3f), Math.max(0f, scrollBarW() - scrollThumbW() / 2f));
     }
 
     public static float scrollMinSize(){
@@ -938,7 +944,7 @@ public final class BarMetrics{
     }
 
     public static float scrollPad(){
-        return d(4f, 3f);
+        return tn("scroll.pad", 4f, 3f);
     }
 
     public static float scrollMinThumb(){
