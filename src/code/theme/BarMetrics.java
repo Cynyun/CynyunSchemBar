@@ -395,7 +395,7 @@ public final class BarMetrics{
     // ================================================================ 设置窗 BarSettingsWindow
 
     public static float settingsW(){
-        return d(420f, 420f);
+        return d(436f, 420f);
     }
 
     public static float settingsH(){

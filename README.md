@@ -55,9 +55,10 @@ Mindustry（v160 / v160.3）的 Java 悬浮窗 Mod：把蓝图（schematic）按
 
 编译与打包不在本地跑，走 GitHub Actions。**推代码不发布，发布要手动点一次**：
 
-- `.github/workflows/build.yml`：每次 push / PR 自动编译并上传 artifact，**不打 tag、不发 release**。
-  版本号被临时盖成 `1.0.0-dev.<提交号>`（只改 CI 里的检出副本），方便分辨下载到的是哪个提交打的包。
-  同一个分支连续 push 会取消上一次构建。
+- `.github/workflows/build.yml`：每次 push / PR 自动编译。`main` 上的构建会把 jar 挂到 **Releases 里的 `dev` 预发布**上
+  （每次覆盖同一个 release），所以 Releases 页面点一下拿到的就是 `.jar`，不用解压；其它分支和 PR 只留 artifact
+  （GitHub 的 artifact 下载永远是 zip，平台行为）。版本号被临时盖成 `1.0.0-dev.<提交号>`（只改 CI 里的检出副本），
+  方便分辨下载到的是哪个提交打的包。同一个分支连续 push 会取消上一次构建。
 - `.github/workflows/release.yml`：**手动触发**（Actions → Build Mod 旁边的「Release Mod」→ Run workflow）。
   输入项：主版本号、次版本号、更新说明（留空则用 GitHub 自动生成的提交列表；说明里写 `\n` 表示换行）、
   是否标成预发布。
@@ -65,8 +66,9 @@ Mindustry（v160 / v160.3）的 Java 悬浮窗 Mod：把蓝图（schematic）按
   填主 1 / 次 1 则从 `v1.1.0` 开始。构建前把版本号写进 `mod.hjson`，所以游戏内 Mod 列表显示的版本
   与 release 一致；仓库里的 `mod.hjson` 始终保持 `1.0.0`。只能从 `main` 触发。
 
-产物在 `build/libs/`（桌面 + Android 合并成一个 jar），下载 release 里的 jar 放进
-`<游戏目录>/mods/` 即可。本地想编也可以直接 `gradlew deploy`，但需要 Android SDK（打包要用 `d8`）。
+产物在 `build/libs/`（桌面 + Android 合并成一个 jar）。日常测试用 Releases 里 `dev` 下的 jar，
+正式版用带 `v1.0.x` tag 的 release；下载后放进 `<游戏目录>/mods/` 即可。本地想编也可以直接
+`gradlew deploy`，但需要 Android SDK（打包要用 `d8`）。
 
 ## 代码结构
 
