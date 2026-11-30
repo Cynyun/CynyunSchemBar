@@ -24,8 +24,10 @@ public class BarTagRow extends Button{
 
         name = new Label(tag, new Label.LabelStyle(Styles.defaultLabel));
         name.setEllipsis(true);
+        name.setFontScale(BarTheme.fontScale());
 
         Label amount = new Label(String.valueOf(count), new Label.LabelStyle(Styles.defaultLabel));
+        amount.setFontScale(BarTheme.fontScale());
         amount.color.set(BarTheme.dim.r, BarTheme.dim.g, BarTheme.dim.b, 0.75f);
 
         add(name).growX().padLeft(BarMetrics.sp8()).left();

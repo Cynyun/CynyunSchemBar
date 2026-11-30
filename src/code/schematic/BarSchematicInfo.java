@@ -129,12 +129,11 @@ public class BarSchematicInfo extends Table{
             labelRow(BarTheme.dimText(desc), true).padTop(BarMetrics.infoRowPadTop()).row();
         }
 
-        // 手机专用那一套：文字缩回桌面字号 + 按固定宽度布局；最后再裁一刀兜底，
+        // 手机专用那一套：文字缩回桌面字号 + 按固定宽度布局；全局「界面字号」再乘一层。
+        // 桌面 mobileFontScale() = 1，等于只乘全局字号；最后再裁一刀兜底，
         // 万一还有哪行算宽了，也是被切在浮层背景里，而不是画到战场上。
-        if(BarTheme.mobile){
-            scaleLabels(this, mobileFontScale());
-            setClip(true);
-        }
+        scaleLabels(this, mobileFontScale() * BarTheme.fontScale());
+        if(BarTheme.mobile) setClip(true);
     }
 
     /** 一行文字：手机定死宽度（ellipsis / wrap 才真正生效），桌面沿用原来的 growX。 */

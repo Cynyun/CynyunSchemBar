@@ -88,6 +88,7 @@ public class BarSchematicCard extends Table{
         name = new Label(schem.name(), new Label.LabelStyle(Styles.defaultLabel));
         name.setAlignment(Align.center);
         name.setEllipsis(true);
+        name.setFontScale(BarTheme.fontScale());
         add(name).width(iw).height(nameH).padTop(gap).row();
 
         add(BarTheme.dimText(schem.width + " × " + schem.height + " · " + schem.tiles.size).alpha(0.75f))

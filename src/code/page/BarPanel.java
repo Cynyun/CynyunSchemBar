@@ -330,6 +330,9 @@ public class BarPanel extends BarWindow implements BarPickerHost{
 
         rebuildTabs();
         rebuildBody();
+
+        // 标题、列头这类控件是常驻字段，重建时不一定重新 new，字号靠这次遍历补齐
+        BarTheme.syncFontScale(this);
     }
 
     private void rebuildTabs(){

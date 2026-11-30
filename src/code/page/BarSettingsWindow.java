@@ -139,6 +139,9 @@ public class BarSettingsWindow extends BarWindow{
     /** 高度跟着当页内容走：顶边保持不动，超出屏幕就往上收。 */
     private void resizeToFit(){
         float oldH = height;
+        // 字号可能刚被改过：常驻控件（页签、标题、底部按钮）先补刷，再量 pref，
+        // 否则窗口高度按旧字号算，底部按钮又被挤出可视区
+        BarTheme.syncFontScale(this);
         // 清掉整块行之后 Table 的 pref 不会自动失效，不先 invalidate 会拿到上一页的高度
         pageBody.invalidate();
         invalidate();
@@ -211,6 +214,7 @@ public class BarSettingsWindow extends BarWindow{
 
         pageBody.add(BarTheme.dimText("拖动即时生效，松手保存；点数值可键盘精确输入")).growX().left()
             .padTop(BarMetrics.sp4()).row();
+        pageBody.add(BarTheme.dimText("行高与列宽会随界面字号等比缩放；低于字高时自动抬高")).growX().left().row();
 
         // 尺寸不是“一个数值”，是存进 BarConfig 的两个字段，所以单独一个按钮而不是滑条
         Table foot = new Table();
@@ -244,6 +248,18 @@ public class BarSettingsWindow extends BarWindow{
         };
         // 松手才写盘：拖动过程中每像素 save() 会把磁盘打成筛子
         slider.released = () -> Start.applyMetrics(true);
+
+        // 字号会让本窗口自己的行高一起变，但拖动中重建页面会把正在拖的滑条删掉（touchUp 收不到），
+        // 所以只在松手后 defer 一帧再整页重建
+        if(BarMetricSpec.KEY_FONT_SCALE.equals(spec.key)){
+            slider.released = () -> {
+                Start.applyMetrics(true);
+                Core.app.post(() -> {
+                    showPage(page);
+                    sync();
+                });
+            };
+        }
 
         row.add(slider).growX().height(BarMetrics.settingsSliderH())
             .padLeft(BarMetrics.sp2()).padRight(BarMetrics.sp2());
@@ -284,9 +300,10 @@ public class BarSettingsWindow extends BarWindow{
         sync();
     }
 
-    /** 数值显示：整数档位不带小数点，以后加小数档位也不至于显示成一长串。 */
+    /** 数值显示：整数档位不带小数点，0.1 一档给一位，字号这种 0.05 一档给两位。 */
     private static String fmt(BarMetricSpec spec, float v){
-        return spec.step >= 1f ? Integer.toString(Math.round(v)) : String.format(java.util.Locale.ROOT, "%.1f", v);
+        if(spec.step >= 1f) return Integer.toString(Math.round(v));
+        return String.format(java.util.Locale.ROOT, spec.step >= 0.1f ? "%.1f" : "%.2f", v);
     }
 
     // ------------------------------------------------------------------ 同步 / 复位
@@ -321,6 +338,12 @@ public class BarSettingsWindow extends BarWindow{
         resetArmed = false;
         resetTimer = 0f;
         resetBtn.text("恢复默认");
+
+        // 字号可能刚被改过（也可能被手改过配置文件）：常驻控件的字号先补刷。
+        // present=false 时窗口还没落位，这时 resizeToFit 里的 captureAnchor 会把 (0,0) 当成锚点存下来，
+        // 首次打开就会跳到底边——所以要等它真正落过位再重算高度
+        BarTheme.syncFontScale(this);
+        if(parent != null && state().present) resizeToFit();
     }
 
     /** 二次点击确认：第一次只改文字，3 秒内再点才真的重置。 */

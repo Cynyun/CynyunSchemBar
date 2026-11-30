@@ -4,8 +4,11 @@ import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
+import arc.scene.Element;
+import arc.scene.Group;
 import arc.scene.ui.Label;
 import arc.scene.ui.layout.Scl;
+import arc.struct.SnapshotSeq;
 import mindustry.ui.Styles;
 
 /**
@@ -62,6 +65,38 @@ public final class BarTheme{
      */
     public static float d(float desktop, float mobileValue){
         return u(mobile ? mobileValue : desktop);
+    }
+
+    /**
+     * 界面字号缩放（1 = 原样），来自设置窗「布局」页的「界面字号」。
+     *
+     * 只缩 Label 的字号；线宽、图标、留白都不跟着缩。行高由 BarMetrics.row() 按 lineH() 兜底，
+     * 所以字号调小后行自动变矮，字号调大后行自动抬高，两种方向都不会裁字。
+     */
+    public static float fontScale(){
+        BarMetricSpec spec = BarMetricSpec.byKey(BarMetricSpec.KEY_FONT_SCALE);
+        return spec == null ? 1f : spec.effective();
+    }
+
+    /**
+     * 把当前字号刷进子树里已经存在的 Label。
+     *
+     * 新 Label 在构造时（{@link BarLabel} / BarButton）就取了字号；但标题、列头这类长期复用的控件
+     * 是在字号改动之前构造的，重建时不会重新 new，靠这一次遍历补上。
+     * 只在「改数值 / 重建」后调用，不进 draw()。
+     */
+    public static void syncFontScale(Group root){
+        if(root == null) return;
+        float s = fontScale();
+        SnapshotSeq<Element> kids = root.getChildren();
+        for(int i = 0, n = kids.size; i < n; i++){
+            Element e = kids.get(i);
+            if(e instanceof Label l){
+                if(Math.abs(l.getFontScaleX() - s) > 1e-4f) l.setFontScale(s);
+            }else if(e instanceof Group g){
+                syncFontScale(g);
+            }
+        }
     }
 
     /** 恢复出厂颜色，由 BarConfig.defaults() 调用。 */
@@ -196,6 +231,7 @@ public final class BarTheme{
         BarLabel(CharSequence s, int kind){
             super(s, new Label.LabelStyle(Styles.defaultLabel));
             this.kind = kind;
+            setFontScale(BarTheme.fontScale());
         }
 
         /** 整体再乘一个 alpha（0-1），用于禁用/次要层级。 */

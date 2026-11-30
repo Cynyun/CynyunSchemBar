@@ -47,18 +47,31 @@ public final class BarMetrics{
 
     private static float lineHeight = -1f;
 
-    /** 一行文字真正占的高度（屏幕像素；字体在加载时已被 Scl 放大）。 */
+    /**
+     * 一行文字真正占的高度（屏幕像素；字体在加载时已被 Scl 放大，这里再乘界面字号缩放）。
+     *
+     * 行高跟着字号走是「字号」这一项能生效的关键：几乎所有行高都包在 row() 里，
+     * 而 row() 的下限就是 lineH()，字号小了整块面板自然收紧。
+     */
     public static float lineH(){
         if(lineHeight < 0f){
             Font font = Styles.defaultLabel.font;
             lineHeight = font != null ? font.getLineHeight() : u(16f);
         }
-        return lineHeight;
+        return lineHeight * BarTheme.fontScale();
     }
 
     /** 行高下限：设计高度 vs 字高 + 上下各 3 逻辑像素余量，取大者（用户改 UI 缩放后行不会被裁）。 */
     private static float row(float h){
         return Math.max(h, lineH() + u(6f));
+    }
+
+    /**
+     * 随「界面字号」等比缩放的盒子尺寸：字变小了，行高和列宽也得跟着收，否则一片空白。
+     * 与 row() 的区别：row() 只兜下限（防止裁字），这里是真的按比例缩。
+     */
+    private static float fs(float v){
+        return v * BarTheme.fontScale();
     }
 
     /** 图标按钮（× / ⚙ / 三条横线）的边长。 */
@@ -126,9 +139,9 @@ public final class BarMetrics{
 
     // ================================================================ 主面板 BarPanel
 
-    /** 一列蓝图按钮的宽度。 */
+    /** 一列蓝图按钮的宽度（跟着界面字号等比缩：字小了列也窄，一屏能放更多列）。 */
     public static float panelColW(){
-        return d(72f, 54f);
+        return fs(d(72f, 54f));
     }
 
     /** 列间距：只留 2，宽度主要让给蓝图按钮本身。 */
@@ -136,24 +149,24 @@ public final class BarMetrics{
         return tn("panel.colGap", 2f, 2f);
     }
 
-    /** 蓝图按钮高（原来 24 太扁，文字几乎贴框）。 */
+    /** 蓝图按钮高（原来 24 太扁，文字几乎贴框）。低于字高时 row() 会抬回能放字的高度。 */
     public static float panelEntryH(){
-        return row(d(28f, 24f));
+        return row(fs(tn("panel.entryH", 28f, 24f)));
     }
 
     /** 栏目按钮高。 */
     public static float panelTabH(){
-        return row(d(30f, 24f));
+        return row(fs(tn("panel.tabH", 30f, 24f)));
     }
 
     /** 列头高（也是序列名行、"新建序列"按钮的高）。 */
     public static float panelHeadH(){
-        return row(d(26f, 20f));
+        return row(fs(tn("panel.headH", 26f, 20f)));
     }
 
-    /** 标题行高：要同时容得下文字与图标按钮。 */
+    /** 标题行高：要同时容得下文字与图标按钮（字号调小后也不会低于图标高）。 */
     public static float panelTitleH(){
-        return Math.max(row(d(26f, 20f)), icon() + sp2());
+        return Math.max(row(fs(d(26f, 20f))), icon() + sp2());
     }
 
     /** 标题行按钮高：比行高矮一点，看起来不顶满。 */

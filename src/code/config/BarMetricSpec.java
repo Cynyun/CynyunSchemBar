@@ -17,7 +17,12 @@ public final class BarMetricSpec{
 
     public static final String GROUP_PANEL = "面板留白";
     public static final String GROUP_GAP = "面板间距";
+    public static final String GROUP_SIZE = "面板尺寸";
+    public static final String GROUP_FONT = "文字";
     public static final String GROUP_SCROLL = "滚动条";
+
+    /** 字号这一项的键：BarTheme / 设置窗要按它做特殊处理（行高、自身重建）。 */
+    public static final String KEY_FONT_SCALE = "ui.fontScale";
 
     /** 全部可调项，按分组顺序排列（设置窗靠 group 变化来插分组标题）。 */
     public static final Seq<BarMetricSpec> all = new Seq<>();
@@ -32,6 +37,15 @@ public final class BarMetricSpec{
         // 面板内部间距：cellPad 是每行之间的默认垫，colGap 是相邻两列蓝图之间的缝
         add("panel.cellPad", "内容间距", 2f, 1f, 0f, 10f, GROUP_GAP);
         add("panel.colGap", "列间距", 2f, 2f, 0f, 16f, GROUP_GAP);
+
+        // 行高：实际生效值会被 row() 抬到“放得下当前字号”的高度，
+        // 所以字号调小后这三个值才有意义（见 BarMetrics.row()）
+        add("panel.entryH", "蓝图行高", 28f, 24f, 12f, 60f, GROUP_SIZE);
+        add("panel.headH", "序列名行高", 26f, 20f, 10f, 60f, GROUP_SIZE);
+        add("panel.tabH", "栏目名行高", 30f, 24f, 10f, 60f, GROUP_SIZE);
+
+        // 全局字号：1.0 = 原样；它同时决定 lineH()，于是所有 row(...) 行高跟着缩
+        add(KEY_FONT_SCALE, "界面字号", 1f, 1f, 0.6f, 1.3f, 0.05f, GROUP_FONT);
 
         // 滚动条：barW 是内容为它让出的宽度，thumbW 是滑块的粗细，
         // inset 是轨道离窗口边的距离，pad 是轨道两端留的空（不贴着首尾内容）
@@ -52,7 +66,7 @@ public final class BarMetricSpec{
     public final float min, max, step;
 
     private BarMetricSpec(String key, String name, float desktop, float mobile,
-                          float min, float max, String group){
+                          float min, float max, float step, String group){
         this.key = key;
         this.name = name;
         this.group = group;
@@ -60,12 +74,18 @@ public final class BarMetricSpec{
         this.mobile = mobile;
         this.min = min;
         this.max = max;
-        this.step = 1f;
+        this.step = step;
     }
 
     private static void add(String key, String name, float desktop, float mobile,
                             float min, float max, String group){
-        all.add(new BarMetricSpec(key, name, desktop, mobile, min, max, group));
+        all.add(new BarMetricSpec(key, name, desktop, mobile, min, max, 1f, group));
+    }
+
+    /** 带小数档位的版本（字号 0.05 一档）。 */
+    private static void add(String key, String name, float desktop, float mobile,
+                            float min, float max, float step, String group){
+        all.add(new BarMetricSpec(key, name, desktop, mobile, min, max, step, group));
     }
 
     /** 当前设备的默认值（逻辑像素）。 */

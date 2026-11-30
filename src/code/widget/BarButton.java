@@ -53,6 +53,8 @@ public class BarButton extends Button{
 
         label = new Label(text, new Label.LabelStyle(Styles.defaultLabel));
         label.setAlignment(Align.center);
+        // 字号跟着设置窗「界面字号」走；改字号后已存在的按钮由 BarTheme.syncFontScale 补刷
+        label.setFontScale(BarTheme.fontScale());
         // 左右留出 8 逻辑像素，否则文字会顶到四角括号的竖臂上（无边框时会收紧，见 borderless()）
         labelCell = add(label).grow().pad(BarMetrics.btnPadY(), BarMetrics.btnPadX(), BarMetrics.btnPadY(), BarMetrics.btnPadX());
 
