@@ -1,17 +1,33 @@
 name: Release Mod
 
-# 每次 push 到 main 都会构建并发布一个 release：
-#   首次是 v1.0.0，之后每次把末尾数字加一（v1.0.1、v1.0.2 …）。
-# 版本号不写死在仓库里，而是看已有的 v1.0.* tag：取最大的 patch 加一，一个 tag 都没有时从 0 开始，
-# 所以 tag 是唯一的版本来源，删掉某个 tag 就会重新用到那个号。
+# 只手动触发：Actions → 「Release Mod」→ Run workflow，可以自己填更新说明。
+# 版本号：主/次版本手填（v1.0.2 里的 1 和 0），末尾数字自动取该线已有 tag 的最大值 +1 ——
+# 一个 v1.0.* tag 都没有时从 v1.0.0 开始，填 1.1 时从 v1.1.0 开始，删掉某个 tag 就会重新用到那个号。
+# tag 是唯一的版本来源；构建前把版本号写进 CI 检出副本的 mod.hjson，仓库里始终是 1.0.0。
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      major:
+        description: '主版本号：v1.0.2 里的 1'
+        required: true
+        default: '1'
+      minor:
+        description: '次版本号：v1.0.2 里的 0'
+        required: true
+        default: '0'
+      notes:
+        description: '更新说明（留空 = 自动生成；换行请写 \n）'
+        required: false
+        default: ''
+      prerelease:
+        description: '标记为预发布（Pre-release）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
-# 同一个分支的两次 push 排队执行，避免它们同时算出同一个版本号
+# 同一个分支的两次发布排队执行，避免它们同时算出同一个版本号
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -26,27 +42,48 @@ jobs:
         # 需要拿到全部 tag，否则推算版本号时看不见历史发布
         fetch-depth: 0
 
+    # release 指向的是本次检出到的提交；不在 main 上发的版本会挂在非主干提交上，直接拒掉
+    - name: Check branch
+      if: github.ref != 'refs/heads/main'
+      run: |
+        echo "::error::发布只能从 main 触发（当前 ${{ github.ref }}），请切回 main 再跑"
+        exit 1
+
     - name: Compute version
       id: version
+      env:
+        MAJOR: ${{ inputs.major }}
+        MINOR: ${{ inputs.minor }}
       run: |
         set -euo pipefail
+        # 只认数字：手抖填成 "v1"、"1.0" 就直接失败，别把脏 tag 写进仓库
+        for part in "$MAJOR" "$MINOR"; do
+          if ! [[ "$part" =~ ^[0-9]+$ ]]; then
+            echo "::error::版本号只能填数字，收到 major=$MAJOR minor=$MINOR"
+            exit 1
+          fi
+        done
+
         git fetch --tags --force
-        latest=$(git tag --list 'v1.0.*' | sed 's/^v1\.0\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+        latest=$(git tag --list "v$MAJOR.$MINOR.*" \
+          | sed -E 's/^v[0-9]+\.[0-9]+\.//' \
+          | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
         if [ -z "$latest" ]; then
           patch=0
         else
           patch=$((latest + 1))
         fi
-        version="1.0.$patch"
+
+        version="$MAJOR.$MINOR.$patch"
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "tag=v$version" >> "$GITHUB_OUTPUT"
         echo "本次发布版本：v$version"
 
-    # 把算出来的版本写进 mod.hjson，游戏内 Mod 列表显示的版本号才和 release 一致。
-    # 只改 CI 里的那份检出副本，仓库里的 mod.hjson 始终是 1.0.0。
     - name: Stamp mod.hjson
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
       run: |
-        sed -i -E 's/^version:.*/version: "${{ steps.version.outputs.version }}"/' mod.hjson
+        sed -i -E "s/^version:.*/version: \"$VERSION\"/" mod.hjson
         grep -n '^version:' mod.hjson
 
     - name: Set up PATH
@@ -67,12 +104,26 @@ jobs:
     - name: Publish release
       env:
         GH_TOKEN: ${{ github.token }}
+        TAG: ${{ steps.version.outputs.tag }}
+        NOTES: ${{ inputs.notes }}
+        PRERELEASE: ${{ inputs.prerelease }}
       run: |
         set -euo pipefail
-        tag="${{ steps.version.outputs.tag }}"
         jar="build/libs/${{ github.event.repository.name }}.jar"
         ls -l "$jar"
-        gh release create "$tag" "$jar" \
-          --target "${{ github.sha }}" \
-          --title "$tag" \
-          --generate-notes
+
+        args=(--target "${{ github.sha }}" --title "$TAG")
+
+        # 手填的说明：只把字面 \n 转成换行，其他字符原样保留（printf %b 不做引号解析）
+        if [ -n "${NOTES//[[:space:]]/}" ]; then
+          printf '%b\n' "$NOTES" > release-notes.md
+          args+=(--notes-file release-notes.md)
+        else
+          args+=(--generate-notes)
+        fi
+
+        if [ "$PRERELEASE" = "true" ]; then
+          args+=(--prerelease)
+        fi
+
+        gh release create "$TAG" "$jar" "${args[@]}"

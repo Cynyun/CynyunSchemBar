@@ -53,13 +53,17 @@ Mindustry（v160 / v160.3）的 Java 悬浮窗 Mod：把蓝图（schematic）按
 
 ## 构建
 
-编译与打包不在本地跑，走 GitHub Actions：
+编译与打包不在本地跑，走 GitHub Actions。**推代码不发布，发布要手动点一次**：
 
-- `.github/workflows/release.yml`：**每次 push 到 `main` 自动发布一个 release**。
-  版本号由已有的 `v1.0.*` tag 推算：一个都没有时是 `v1.0.0`，之后每次把末尾数字加一
-  （`v1.0.1`、`v1.0.2` …）。构建前会把该版本号写进 `mod.hjson`，所以游戏内 Mod 列表显示的版本
-  与 release 一致；仓库里的 `mod.hjson` 始终保持 `1.0.0`。
-- `.github/workflows/commitTest.yml`：每次提交 / PR 增量编译一次，只上传 artifact 不打 tag。
+- `.github/workflows/build.yml`：每次 push / PR 自动编译并上传 artifact，**不打 tag、不发 release**。
+  版本号被临时盖成 `1.0.0-dev.<提交号>`（只改 CI 里的检出副本），方便分辨下载到的是哪个提交打的包。
+  同一个分支连续 push 会取消上一次构建。
+- `.github/workflows/release.yml`：**手动触发**（Actions → Build Mod 旁边的「Release Mod」→ Run workflow）。
+  输入项：主版本号、次版本号、更新说明（留空则用 GitHub 自动生成的提交列表；说明里写 `\n` 表示换行）、
+  是否标成预发布。
+  末尾数字自动取该线已有 tag 的最大值加一：没有任何 `v1.0.*` tag 时是 `v1.0.0`，之后每次 +1；
+  填主 1 / 次 1 则从 `v1.1.0` 开始。构建前把版本号写进 `mod.hjson`，所以游戏内 Mod 列表显示的版本
+  与 release 一致；仓库里的 `mod.hjson` 始终保持 `1.0.0`。只能从 `main` 触发。
 
 产物在 `build/libs/`（桌面 + Android 合并成一个 jar），下载 release 里的 jar 放进
 `<游戏目录>/mods/` 即可。本地想编也可以直接 `gradlew deploy`，但需要 Android SDK（打包要用 `d8`）。
