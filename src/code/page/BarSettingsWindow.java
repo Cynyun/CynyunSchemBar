@@ -212,9 +212,7 @@ public class BarSettingsWindow extends BarWindow{
             tuneRow(spec);
         }
 
-        pageBody.add(BarTheme.dimText("拖动即时生效，松手保存；点数值可键盘精确输入")).growX().left()
-            .padTop(BarMetrics.sp4()).row();
-        pageBody.add(BarTheme.dimText("点数值可键盘精确输入")).growX().left()
+        pageBody.add(BarTheme.dimText("拖动即时生效，松手保存")).growX().left()
                 .padTop(BarMetrics.sp4()).row();
         pageBody.add(BarTheme.dimText("行高与列宽会随界面字号等比缩放")).growX().left()
                 .padTop(BarMetrics.sp4()).row();

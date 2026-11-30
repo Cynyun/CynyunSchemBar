@@ -241,12 +241,12 @@ public final class BarMetrics{
 
     /** 栏目行高（比按钮高一点，留滚动条的位置）。 */
     public static float panelTabRowH(){
-        return row(d(38f, 24f));
+        return row(d(24f, 24f));
     }
 
     /** 栏目滚动区高。 */
     public static float panelTabScrollH(){
-        return row(d(34f, 24f));
+        return row(d(24f, 24f));
     }
 
     /** 收起态窄条的上下内边距。 */
