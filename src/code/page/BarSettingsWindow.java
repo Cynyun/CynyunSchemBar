@@ -172,7 +172,7 @@ public class BarSettingsWindow extends BarWindow{
 
         Table op = new Table();
         op.add(BarTheme.dimText("不透明度")).width(BarMetrics.settingsNameW()).left();
-        opacitySlider = new BarSlider(30f, 100f, Mathf.round(BarTheme.panelOpacity * 100f));
+        opacitySlider = new BarSlider(30f, 80f, Mathf.round(BarTheme.panelOpacity * 100f));
         opacityValue = BarTheme.text(Mathf.round(BarTheme.panelOpacity * 100f) + "%");
         opacityValue.touchable = arc.scene.event.Touchable.disabled;
         opacitySlider.changed = () -> {
@@ -214,7 +214,11 @@ public class BarSettingsWindow extends BarWindow{
 
         pageBody.add(BarTheme.dimText("拖动即时生效，松手保存；点数值可键盘精确输入")).growX().left()
             .padTop(BarMetrics.sp4()).row();
-        pageBody.add(BarTheme.dimText("行高与列宽会随界面字号等比缩放；低于字高时自动抬高")).growX().left().row();
+        pageBody.add(BarTheme.dimText("点数值可键盘精确输入")).growX().left()
+                .padTop(BarMetrics.sp4()).row();
+        pageBody.add(BarTheme.dimText("行高与列宽会随界面字号等比缩放")).growX().left()
+                .padTop(BarMetrics.sp4()).row();
+        pageBody.add(BarTheme.dimText("低于字高时自动抬高")).growX().left().row();
 
         // 尺寸不是“一个数值”，是存进 BarConfig 的两个字段，所以单独一个按钮而不是滑条
         Table foot = new Table();
