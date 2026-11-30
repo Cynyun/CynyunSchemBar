@@ -21,8 +21,11 @@ import mindustry.Vars;
  */
 public final class BarConfig{
 
-    /** v2 起 settings 里多了 tuning 节点（运行时改的尺寸数值）；老文件读不到就是全默认。 */
-    public static final int VERSION = 2;
+    /**
+     * v2 起 settings 里多了 tuning 节点（运行时改的尺寸数值）；老文件读不到就是全默认。
+     * v3 修掉了“设置窗位置被 (0,0) 覆盖成左下角”，读老文件时丢掉一次设置窗位置。
+     */
+    public static final int VERSION = 3;
     public static final String FOLDER = "cynyun-schembar", FILE = "config.json";
 
     /** 测试页的真数据（设置窗要显示，顺带验证持久化链路）。 */
@@ -143,6 +146,11 @@ public final class BarConfig{
                         pickerHeightMobile = Math.max(0f, picker.getFloat("hm", 0f));
                     }
                 }
+
+                // v3 迁移：旧版本里设置窗刚创建时 x/y 还是 (0,0)，会被当成“用户拖到了左下角”写进存档，
+                // 之后每次打开都跳回左下角。坏数据和“真的拖到左下角”长得一模一样，只能统一丢一次：
+                // 下次打开回到屏幕正中，用户再拖就能正常存住了。
+                if(root.getInt("version", 1) < 3) resetWindow(settingsWindow);
             }
 
             Jval slot = root.get("slot");

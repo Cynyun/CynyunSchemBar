@@ -154,8 +154,10 @@ public class BarSettingsWindow extends BarWindow{
         y = Mathf.clamp(y + oldH - height, 0f, Math.max(0f, Core.graphics.getHeight() - height));
         invalidate();
 
-        // 还没挂进场景（构造阶段）就不记位置：否则会把 present 置真，首次打开不回屏幕正中
-        if(parent != null) captureAnchor(false);
+        // 还没挂进场景（构造阶段）就不记位置：否则会把 present 置真，首次打开不回屏幕正中。
+        // 已经挂进去但还没 applyLayout() 过（刚重启、刚创建）也不能记：那时 x/y 还是 (0,0)，
+        // 按它反推锚点等于把存档永久改成左下角——这正是“设置窗位置不持久化”的成因。
+        if(parent != null && hasLaidOut()) captureAnchor(false);
     }
 
     // ------------------------------------------------------------------ 外观页

@@ -27,6 +27,14 @@ public abstract class BarWindow extends Table{
     private BarResizeGrip grip;
     private float minW, minH;
 
+    /**
+     * 是否已经按屏幕尺寸落过位。
+     *
+     * 新建的窗口 x/y 都是 0，只有 applyLayout() 才会把它挪到存档位置。在那之前的 (0,0)
+     * 不是“用户把它拖到左下角”，而是“还没摆”——这时按 x/y 反推锚点，会把存档改写成左下角。
+     */
+    private boolean laidOut;
+
     protected BarWindow(float width, float height){
         // Table 负责子元素布局；关闭变换后 Group.draw 用“父坐标偏移”的方式画子元素，
         // 所以这里的 x/y 仍是屏幕坐标，不必手动换算。
@@ -215,6 +223,7 @@ public abstract class BarWindow extends Table{
         float w = Core.graphics.getWidth(), h = Core.graphics.getHeight();
         // 最小化/切换全屏的瞬间可能拿到 0 尺寸，直接忽略这一次
         if(w <= 0f || h <= 0f) return;
+        laidOut = true;
 
         BarConfig.WindowState st = state();
         if(!st.present){
@@ -257,6 +266,11 @@ public abstract class BarWindow extends Table{
         setPosition(nx, ny);
 
         if(persist) BarConfig.save();
+    }
+
+    /** 是否已经按屏幕尺寸落过位（见 {@link #laidOut}）。 */
+    protected boolean hasLaidOut(){
+        return laidOut;
     }
 
     /** 恢复默认位置：丢掉已存的状态，回到 defaultSpawn()。 */
